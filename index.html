@@ -9,8 +9,18 @@
 <title>Облік учасників — ГО «Звичайні люди»</title>
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: #f4f5f7; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; color: #1d1d1f; }
   iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
-  #msg { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; color: #666; text-align: center; padding-top: 40vh; }
+  #msg { color: #666; text-align: center; padding-top: 40vh; }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; }
+  .card { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 14px; text-align: center; }
+  .big { font-size: 28px; font-weight: 700; letter-spacing: 1px; }
+  .icon { font-size: 48px; }
+  .muted { color: #666; font-size: 13px; }
+  .ok { background: #e6f6ea; border: 2px solid #2e9e4f; }
+  .warn { background: #fff6e0; border: 2px solid #e0a100; }
+  .bad { background: #fdecee; border: 2px solid #b00020; }
+  .btn { display: block; padding: 14px; font-size: 16px; font-weight: 600; border-radius: 10px; background: #e8edf5; color: #1f5fbf; text-align: center; text-decoration: none; }
 </style>
 </head>
 <body>
@@ -18,28 +28,62 @@
 <script>
   // Вебзастосунок Apps Script (Google Таблиця «Облік учасників — пілот (база)»)
   var APP = 'https://script.google.com/macros/s/AKfycbwniAZRhXi93gyNCLDRFB_PSmLatkXKvuiouF_PhsWtqMcB1uRVMKQhdX9xz2K0T3jd/exec';
-  var f = document.createElement('iframe');
-  f.src = APP + (location.search || '');
-  f.title = 'Облік учасників';
-  f.onload = function () { var m = document.getElementById('msg'); if (m) m.remove(); };
-  document.body.appendChild(f);
+  var BASE = location.origin + location.pathname;
+  var KEY = 'zl_host';
+  var q = new URLSearchParams(location.search);
+
+  function host() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function page(cls, html, setupLink) {
+    document.body.innerHTML = '<div class="wrap"><div class="card ' + cls + '">' + html + '</div>' +
+      (setupLink ? '<a class="btn" href="' + BASE + '?p=setup">Налаштування ведучого</a>' : '') + '</div>';
+  }
+
+  if (q.get('p') === 'c') {
+    // Швидка відмітка: один запит до таблиці, без завантаження інтерфейсу Google
+    var id = (q.get('id') || '').toUpperCase(), s = host();
+    if (!s.pin) {
+      page('warn', '<div class="big">' + esc(id) + '</div><p>Це особистий QR-код учасника ГО «Звичайні люди». Покажіть його ведучому на заході.</p>', true);
+    } else {
+      page('', '<p class="muted">Відмічаємо…</p><div class="big">' + esc(id) + '</div>');
+      var u = APP + '?a=checkin&id=' + encodeURIComponent(id);
+      ['pin', 'host', 'project', 'location', 'event', 'eventDate'].forEach(function (k) { u += '&' + k + '=' + encodeURIComponent(s[k] || ''); });
+      fetch(u).then(function (r) { return r.json(); }).then(function (r) {
+        if (r.status === 'ok') {
+          page('ok', '<div class="icon">✅</div><div class="big">' + esc(r.name) + '</div><p>Відмічено · ' + esc(s.event) + '<br>' + esc(s.location) + ' · ' + esc(s.eventDate) + '</p><p class="muted">Учасників на заході: ' + esc(r.count) + '</p>');
+          if (navigator.vibrate) navigator.vibrate(120);
+        } else if (r.status === 'duplicate') {
+          page('warn', '<div class="icon">ℹ️</div><div class="big">' + esc(r.name) + '</div><p>Уже відмічено на цьому заході</p>');
+        } else if (r.status === 'not_found') {
+          page('bad', '<div class="icon">❌</div><p>Код ' + esc(r.id) + ' не знайдено в базі</p>');
+        } else {
+          page('bad', '<div class="icon">❌</div><p>' + esc(r.message || 'Помилка') + '</p>', true);
+        }
+      }).catch(function () {
+        page('bad', '<div class="icon">⚠️</div><p>Немає зв\'язку з таблицею. Перевірте інтернет і відскануйте ще раз.</p>');
+      });
+    }
+  } else {
+    var f = document.createElement('iframe');
+    f.src = APP + (location.search || '');
+    f.title = 'Облік учасників';
+    f.onload = function () { var m = document.getElementById('msg'); if (m) m.remove(); };
+    document.body.appendChild(f);
+  }
 
   // Налаштування телефону ведучого зберігаються тут (на github.io), бо iPhone
   // не дає вбудованому Google-фрейму зберігати дані між відкриттями.
-  var KEY = 'zl_host';
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!d.zl) return;
     var o = String(ev.origin || '');
     if (o !== 'null' && !/\.googleusercontent\.com$/.test(o.replace(/^https:\/\//, ''))) return;
     if (d.zl === 'get') {
-      var v = {};
-      try { v = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
-      ev.source.postMessage({ zl: 'host', data: v, w: 2 }, '*');
+      ev.source.postMessage({ zl: 'host', data: host(), w: 3 }, '*');
     } else if (d.zl === 'set' && d.data) {
       var ok = true;
       try { localStorage.setItem(KEY, JSON.stringify(d.data)); } catch (e) { ok = false; }
-      ev.source.postMessage({ zl: 'saved', ok: ok, w: 2 }, '*');
+      ev.source.postMessage({ zl: 'saved', ok: ok, w: 3 }, '*');
     }
   });
 </script>
