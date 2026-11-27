@@ -26,14 +26,18 @@
   // не дає вбудованому Google-фрейму зберігати дані між відкриттями.
   var KEY = 'zl_host';
   window.addEventListener('message', function (ev) {
-    if (!/\.googleusercontent\.com$/.test(new URL(ev.origin).hostname)) return;
     var d = ev.data || {};
+    if (!d.zl) return;
+    var o = String(ev.origin || '');
+    if (o !== 'null' && !/\.googleusercontent\.com$/.test(o.replace(/^https:\/\//, ''))) return;
     if (d.zl === 'get') {
       var v = {};
       try { v = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
-      ev.source.postMessage({ zl: 'host', data: v }, ev.origin);
+      ev.source.postMessage({ zl: 'host', data: v, w: 2 }, '*');
     } else if (d.zl === 'set' && d.data) {
-      try { localStorage.setItem(KEY, JSON.stringify(d.data)); } catch (e) {}
+      var ok = true;
+      try { localStorage.setItem(KEY, JSON.stringify(d.data)); } catch (e) { ok = false; }
+      ev.source.postMessage({ zl: 'saved', ok: ok, w: 2 }, '*');
     }
   });
 </script>
