@@ -21,6 +21,21 @@
   f.title = 'Облік учасників';
   f.onload = function () { var m = document.getElementById('msg'); if (m) m.remove(); };
   document.body.appendChild(f);
+
+  // Налаштування телефону ведучого зберігаються тут (на github.io), бо iPhone
+  // не дає вбудованому Google-фрейму зберігати дані між відкриттями.
+  var KEY = 'zl_host';
+  window.addEventListener('message', function (ev) {
+    if (!/\.googleusercontent\.com$/.test(new URL(ev.origin).hostname)) return;
+    var d = ev.data || {};
+    if (d.zl === 'get') {
+      var v = {};
+      try { v = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+      ev.source.postMessage({ zl: 'host', data: v }, ev.origin);
+    } else if (d.zl === 'set' && d.data) {
+      try { localStorage.setItem(KEY, JSON.stringify(d.data)); } catch (e) {}
+    }
+  });
 </script>
 </body>
 </html>
