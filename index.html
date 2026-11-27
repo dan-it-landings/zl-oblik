@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Облік учасників — ГО «Звичайні люди»</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #f4f5f7; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #msg { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; color: #666; text-align: center; padding-top: 40vh; }
+</style>
+</head>
+<body>
+<div id="msg">Завантаження…</div>
+<script>
+  // Вебзастосунок Apps Script (Google Таблиця «Облік учасників — пілот (база)»)
+  var APP = 'https://script.google.com/macros/s/AKfycbwniAZRhXi93gyNCLDRFB_PSmLatkXKvuiouF_PhsWtqMcB1uRVMKQhdX9xz2K0T3jd/exec';
+  var f = document.createElement('iframe');
+  f.src = APP + (location.search || '');
+  f.title = 'Облік учасників';
+  f.onload = function () { var m = document.getElementById('msg'); if (m) m.remove(); };
+  document.body.appendChild(f);
+</script>
+</body>
+</html>
