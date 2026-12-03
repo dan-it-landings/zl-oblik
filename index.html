@@ -2,90 +2,338 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://script.googleusercontent.com">
 <title>Облік учасників — ГО «Звичайні люди»</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; background: #f4f5f7; }
-  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; color: #1d1d1f; }
-  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
-  #msg { color: #666; text-align: center; padding-top: 40vh; }
-  .wrap { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; }
-  .card { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 14px; text-align: center; }
-  .big { font-size: 28px; font-weight: 700; letter-spacing: 1px; }
-  .icon { font-size: 48px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #f4f5f7; color: #1d1d1f; font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 16px 16px 48px; }
+  h1 { font-size: 22px; margin: 4px 0; } h2 { font-size: 18px; margin: 4px 0 10px; }
+  .sub { color: #666; font-size: 14px; margin-bottom: 16px; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 12px; }
+  label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
+  .hint { font-weight: 400; color: #777; font-size: 12px; }
+  input, select, textarea { width: 100%; padding: 11px 12px; font-size: 16px; border: 1px solid #ccd; border-radius: 10px; background: #fff; font-family: inherit; }
+  textarea { min-height: 76px; resize: vertical; }
+  .chk { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 13px; color: #444; }
+  .chk input { width: auto; margin-top: 2px; }
+  .btn { display: block; width: 100%; padding: 13px; font-size: 16px; font-weight: 600; border: 0; border-radius: 10px; background: #1f5fbf; color: #fff; margin-top: 14px; text-align: center; text-decoration: none; cursor: pointer; }
+  .btn.sec { background: #e8edf5; color: #1f5fbf; }
+  .btn.sm { display: inline-block; width: auto; padding: 8px 12px; font-size: 14px; margin: 0; }
+  .btn:disabled { opacity: .6; }
+  .err { color: #b00020; font-size: 14px; margin-top: 10px; }
   .muted { color: #666; font-size: 13px; }
+  .center { text-align: center; }
+  .big { font-size: 26px; font-weight: 700; letter-spacing: 1px; }
   .ok { background: #e6f6ea; border: 2px solid #2e9e4f; }
   .warn { background: #fff6e0; border: 2px solid #e0a100; }
   .bad { background: #fdecee; border: 2px solid #b00020; }
-  .btn { display: block; padding: 14px; font-size: 16px; font-weight: 600; border-radius: 10px; background: #e8edf5; color: #1f5fbf; text-align: center; text-decoration: none; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .top a { color: #1f5fbf; font-size: 14px; text-decoration: none; }
+  .tabs { display: flex; gap: 6px; background: #e8edf5; padding: 4px; border-radius: 12px; margin-bottom: 12px; }
+  .tabs a { flex: 1; text-align: center; padding: 10px; border-radius: 9px; text-decoration: none; color: #1f5fbf; font-weight: 600; }
+  .tabs a.on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  .cur { background: #e6f6ea; border: 1px solid #2e9e4f; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
+  .cur.none { background: #fff6e0; border-color: #e0a100; }
+  .item { display: block; background: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.06); color: inherit; text-decoration: none; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 20px; background: #eef1f5; color: #555; margin-right: 4px; }
+  .tag.g { background: #e6f6ea; color: #1e7a3a; } .tag.y { background: #fff3d6; color: #8a6100; }
+  .qr { display: flex; justify-content: center; margin: 12px 0; }
+  .loading { color: #666; text-align: center; padding: 40px 0; }
+  ul.list { padding-left: 18px; margin: 6px 0; } ul.list li { margin: 4px 0; }
 </style>
 </head>
 <body>
-<div id="msg">Завантаження…</div>
+<div class="wrap" id="app"><div class="loading">Завантаження…</div></div>
 <script>
-  // Вебзастосунок Apps Script (Google Таблиця «Облік учасників — пілот (база)»)
-  var APP = 'https://script.google.com/macros/s/AKfycbwniAZRhXi93gyNCLDRFB_PSmLatkXKvuiouF_PhsWtqMcB1uRVMKQhdX9xz2K0T3jd/exec';
-  var BASE = location.origin + location.pathname;
-  var KEY = 'zl_host';
-  var q = new URLSearchParams(location.search);
+// Вебзастосунок Apps Script — API над Google Таблицею «Облік учасників — пілот (база)»
+var API_URL = 'https://script.google.com/macros/s/AKfycbwniAZRhXi93gyNCLDRFB_PSmLatkXKvuiouF_PhsWtqMcB1uRVMKQhdX9xz2K0T3jd/exec';
+var BASE = location.origin + location.pathname;
+var $app = document.getElementById('app');
+var CFG = null;
 
-  function host() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
-  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function page(cls, html, setupLink) {
-    document.body.innerHTML = '<div class="wrap"><div class="card ' + cls + '">' + html + '</div>' +
-      (setupLink ? '<a class="btn" href="' + BASE + '?p=setup">Налаштування ведучого</a>' : '') + '</div>';
-  }
+// ---------- службове ----------
+function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function ls(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+function auth() { return ls('zl_auth'); }
+function cur() { return ls('zl_cur'); }
+function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function dmy(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : (s || ''); }
+function val(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
+function opts(arr, sel) { return '<option value="">— оберіть —</option>' + (arr || []).map(function (x) { return '<option' + (x === sel ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
+function render(html) { $app.innerHTML = html; window.scrollTo(0, 0); }
+function loading(msg) { render('<div class="loading">' + esc(msg || 'Завантаження…') + '</div>'); }
+function qr(el, url, size) { if (window.QRCode && el) new QRCode(el, { text: url, width: size || 220, height: size || 220, correctLevel: QRCode.CorrectLevel.M }); }
 
-  if (q.get('p') === 'c') {
-    // Швидка відмітка: один запит до таблиці, без завантаження інтерфейсу Google
-    var id = (q.get('id') || '').toUpperCase(), s = host();
-    if (!s.pin) {
-      page('warn', '<div class="big">' + esc(id) + '</div><p>Це особистий QR-код учасника ГО «Звичайні люди». Покажіть його ведучому на заході.</p>', true);
-    } else {
-      page('', '<p class="muted">Відмічаємо…</p><div class="big">' + esc(id) + '</div>');
-      var u = APP + '?a=checkin&id=' + encodeURIComponent(id);
-      ['pin', 'host', 'project', 'location', 'event', 'eventDate'].forEach(function (k) { u += '&' + k + '=' + encodeURIComponent(s[k] || ''); });
-      fetch(u).then(function (r) { return r.json(); }).then(function (r) {
-        if (r.status === 'ok') {
-          page('ok', '<div class="icon">✅</div><div class="big">' + esc(r.name) + '</div><p>Відмічено · ' + esc(s.event) + '<br>' + esc(s.location) + ' · ' + esc(s.eventDate) + '</p><p class="muted">Учасників на заході: ' + esc(r.count) + '</p>');
-          if (navigator.vibrate) navigator.vibrate(120);
-        } else if (r.status === 'duplicate') {
-          page('warn', '<div class="icon">ℹ️</div><div class="big">' + esc(r.name) + '</div><p>Уже відмічено на цьому заході</p>');
-        } else if (r.status === 'not_found') {
-          page('bad', '<div class="icon">❌</div><p>Код ' + esc(r.id) + ' не знайдено в базі</p>');
-        } else {
-          page('bad', '<div class="icon">❌</div><p>' + esc(r.message || 'Помилка') + '</p>', true);
-        }
-      }).catch(function () {
-        page('bad', '<div class="icon">⚠️</div><p>Немає зв\'язку з таблицею. Перевірте інтернет і відскануйте ще раз.</p>');
+function api(a, data, noAuth) {
+  var body = Object.assign({ a: a }, data || {});
+  var au = auth();
+  if (!noAuth && au) body.token = au.token;
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (!r.ok) {
+        if (r.error === 'AUTH') { ls('zl_auth', null); location.hash = '#login'; throw new Error('Сесія завершилась, увійдіть ще раз'); }
+        throw new Error(r.error || 'Помилка');
+      }
+      return r.data;
+    }, function (e) { if (e && e.message && e.message.indexOf('Сесія') === 0) throw e; throw new Error('Немає зв’язку з таблицею. Перевірте інтернет і спробуйте ще раз'); });
+}
+function config() { return CFG ? Promise.resolve(CFG) : api('config', {}, true).then(function (c) { CFG = c; return c; }); }
+
+// ---------- оболонка кабінету ----------
+function shell(tab, inner) {
+  var a = auth(), c = cur();
+  var banner = c
+    ? '<div class="cur"><b>Поточний захід:</b> ' + esc(c.event) + ' · ' + esc(c.location) + ' · ' + dmy(c.date) + '<br><span class="muted">Скани QR записуються сюди.</span> <a href="#event/' + esc(c.id) + '">Відкрити</a></div>'
+    : '<div class="cur none"><b>Поточний захід не обрано.</b> Відкрийте захід і натисніть «Зробити поточним», щоб сканувати QR.</div>';
+  return '<div class="top"><div><b>' + esc(a.name) + '</b><div class="muted">' + esc(a.email) + '</div></div><a href="#logout">Вийти</a></div>' +
+    '<div class="tabs"><a href="#events" class="' + (tab === 'events' ? 'on' : '') + '">Заходи</a><a href="#people" class="' + (tab === 'people' ? 'on' : '') + '">Учасники</a></div>' +
+    banner + inner;
+}
+
+// ---------- сторінки ----------
+var V = {};
+
+V.home = function () {
+  render('<h1>Облік учасників</h1><div class="sub">ГО «Звичайні люди»</div>' +
+    '<div class="card"><b>Учасникам</b><p class="muted">Зареєструйтесь один раз і збережіть свій QR-код у телефоні.</p>' +
+    '<a class="btn" href="' + BASE + '?p=reg">Реєстрація учасника</a><a class="btn sec" href="' + BASE + '?p=find">Я вже зареєстрований — знайти мій код</a></div>' +
+    '<div class="card"><b>Ведучим</b><p class="muted">Кабінет: заходи, учасники, відмітки.</p><a class="btn sec" href="#login">Вхід для ведучих</a></div>');
+};
+
+V.login = function () {
+  render('<h1>Вхід для ведучих</h1><div class="sub">ГО «Звичайні люди»</div><div class="card">' +
+    '<label>Пошта</label><input id="em" type="email" autocomplete="username" inputmode="email">' +
+    '<label>PIN</label><input id="pin" type="password" autocomplete="current-password" inputmode="numeric">' +
+    '<button class="btn" id="go">Увійти</button><div class="err" id="err"></div></div>' +
+    '<p class="muted center">PIN видає координатор. Якщо забули — зверніться до нього.</p>');
+  var go = document.getElementById('go');
+  go.onclick = function () {
+    go.disabled = true; go.textContent = 'Перевіряємо…';
+    api('login', { email: val('em'), pin: val('pin') }, true).then(function (r) {
+      ls('zl_auth', r); location.hash = '#events';
+    }).catch(function (e) { document.getElementById('err').textContent = e.message; go.disabled = false; go.textContent = 'Увійти'; });
+  };
+};
+
+V.logout = function () {
+  var a = auth();
+  if (a) api('logout', {}).catch(function () {});
+  ls('zl_auth', null); ls('zl_cur', null);
+  location.hash = '';
+  V.home();
+};
+
+V.events = function () {
+  render(shell('events', '<a class="btn" href="#event/new">+ Новий захід</a><div id="list" style="margin-top:12px"><div class="loading">Завантаження заходів…</div></div>'));
+  api('events').then(function (list) {
+    var c = cur();
+    document.getElementById('list').innerHTML = list.length ? list.map(function (e) {
+      return '<a class="item" href="#event/' + esc(e.id) + '"><div class="row"><b>' + esc(e.event) + (e.topic ? ' — ' + esc(e.topic) : '') + '</b><span class="muted">' + dmy(e.date) + '</span></div>' +
+        '<div class="muted">' + esc(e.location) + ' · ' + esc(e.project) + ' · ' + esc(e.host) + '</div><div style="margin-top:6px">' +
+        '<span class="tag">👥 ' + e.count + '</span>' +
+        (e.summary ? '<span class="tag g">підсумок ✓</span>' : '<span class="tag y">підсумок не заповнено</span>') +
+        (c && c.id === e.id ? '<span class="tag g">поточний</span>' : '') + '</div></a>';
+    }).join('') : '<p class="muted center">Заходів ще немає. Створіть перший.</p>';
+  }).catch(function (e) { document.getElementById('list').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+};
+
+V.event = function (id) {
+  loading();
+  Promise.all([config(), id === 'new' ? Promise.resolve(null) : api('event', { id: id })]).then(function (res) {
+    var cfg = res[0], e = res[1] || { date: today() }, isNew = !res[1], c = cur();
+    var att = e.attendees || [];
+    var ta = function (k, label, hint) { return '<label>' + label + (hint ? ' <span class="hint">' + hint + '</span>' : '') + '</label><textarea id="f_' + k + '">' + esc(e[k]) + '</textarea>'; };
+    render(shell('events',
+      '<div class="card"><h2>' + (isNew ? 'Новий захід' : esc(e.id) + ' · ' + esc(e.event)) + '</h2>' +
+      (isNew ? '' : '<div class="muted">Створив(ла): ' + esc(e.host) + (e.updated ? ' · оновлено ' + esc(e.updated) : '') + '</div>') +
+      '<label>Проєкт *</label><select id="f_project">' + opts(cfg.projects, e.project) + '</select>' +
+      '<label>Локація *</label><select id="f_location">' + opts(cfg.locations, e.location) + '</select>' +
+      '<label>Захід (вид) *</label><input id="f_event" list="evl" value="' + esc(e.event) + '" placeholder="Напр.: Я ОК (діти), Жіночий клуб"><datalist id="evl">' + (cfg.eventNames || []).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
+      '<label>Дата *</label><input id="f_date" type="date" value="' + esc(e.date) + '">' +
+      '<label>Тема заняття</label><input id="f_topic" value="' + esc(e.topic) + '">' +
+      ta('goal', 'Мета заняття') +
+      ta('description', 'Опис заняття', 'що відбувалося, методи, вправи') +
+      ta('summary', 'Підсумок заняття', 'заповнюється після заняття') +
+      ta('change', 'Момент змін', 'що змінилося для учасників: конкретний випадок, слова, поведінка') +
+      '<button class="btn" id="save">' + (isNew ? 'Створити і зробити поточним' : 'Зберегти') + '</button><div class="err" id="err"></div>' +
+      (!isNew ? (c && c.id === e.id ? '<p class="muted center">✅ Це поточний захід — скани QR записуються сюди.</p>' : '<button class="btn sec" id="mk">Зробити поточним (для сканування QR)</button>') : '') +
+      '</div>' +
+      (!isNew ? '<div class="card"><div class="row"><h2>Учасники заходу: ' + att.length + '</h2>' + (c && c.id === e.id ? '<a class="btn sm" href="#people">+ Відмітити</a>' : '') + '</div>' +
+        (att.length ? '<ul class="list">' + att.map(function (x) { return '<li><a href="#person/' + esc(x.id) + '">' + esc(x.name) + '</a> <span class="muted">' + esc(x.id) + ' · ' + esc(x.time) + '</span></li>'; }).join('') + '</ul>' : '<p class="muted">Поки нікого не відмічено.</p>') + '</div>' : '')
+    ));
+    function collect() {
+      var o = { id: isNew ? '' : e.id };
+      ['project', 'location', 'event', 'date', 'topic', 'goal', 'description', 'summary', 'change'].forEach(function (k) { o[k] = val('f_' + k); });
+      return o;
+    }
+    var sv = document.getElementById('save');
+    sv.onclick = function () {
+      var o = collect(), er = document.getElementById('err'); er.textContent = '';
+      if (!o.project || !o.location || !o.event || !o.date) { er.textContent = 'Заповніть проєкт, локацію, захід і дату'; return; }
+      sv.disabled = true; sv.textContent = 'Зберігаємо…';
+      api('saveEvent', { event: o }).then(function (r) {
+        CFG = null;
+        if (isNew || (c && c.id === r.id)) ls('zl_cur', { id: r.id, event: o.event, location: o.location, date: o.date, project: o.project });
+        if (isNew) location.hash = '#event/' + r.id; else V.event(r.id);
+      }).catch(function (x) { er.textContent = x.message; sv.disabled = false; sv.textContent = isNew ? 'Створити і зробити поточним' : 'Зберегти'; });
+    };
+    var mk = document.getElementById('mk');
+    if (mk) mk.onclick = function () { ls('zl_cur', { id: e.id, event: e.event, location: e.location, date: e.date, project: e.project }); V.event(e.id); };
+  }).catch(function (x) { render(shell('events', '<p class="err">' + esc(x.message) + '</p>')); });
+};
+
+V.people = function () {
+  var c = cur();
+  render(shell('people',
+    '<div class="card"><label style="margin-top:0">Пошук учасника</label><input id="q" placeholder="Прізвище, телефон або код ZL-…">' +
+    '<button class="btn sec" id="find">Знайти</button></div>' +
+    '<a class="btn" href="#person/new">+ Новий учасник' + (c ? ' (з відміткою на поточному заході)' : '') + '</a>' +
+    '<div id="res" style="margin-top:12px"></div>'));
+  var q = document.getElementById('q'), box = document.getElementById('res');
+  function go() {
+    if (q.value.trim().length < 2) { box.innerHTML = '<p class="muted">Введіть щонайменше 2 символи.</p>'; return; }
+    box.innerHTML = '<div class="loading">Шукаємо…</div>';
+    api('search', { q: q.value }).then(function (list) {
+      if (!list.length) { box.innerHTML = '<p class="muted">Нікого не знайдено. Якщо людина нова — натисніть «Новий учасник».</p>'; return; }
+      box.innerHTML = list.map(function (p) {
+        return '<div class="item"><div class="row"><a href="#person/' + esc(p.id) + '" style="color:inherit;text-decoration:none"><b>' + esc(p.name) + '</b><div class="muted">' + esc(p.id) + ' · ' + esc(p.location) + '</div></a>' +
+          (c ? '<button class="btn sm" data-id="' + esc(p.id) + '">Відмітити</button>' : '') + '</div></div>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('button[data-id]'), function (b) {
+        b.onclick = function () {
+          b.disabled = true; b.textContent = '…';
+          api('checkin', { id: b.getAttribute('data-id'), eventId: c.id }).then(function (r) {
+            b.textContent = r.status === 'ok' ? '✅' : (r.status === 'duplicate' ? 'Вже є' : '❌');
+          }).catch(function (x) { b.disabled = false; b.textContent = 'Відмітити'; alertBox(x.message); });
+        };
       });
-    }
-  } else {
-    var f = document.createElement('iframe');
-    f.src = APP + (location.search || '');
-    f.title = 'Облік учасників';
-    f.onload = function () { var m = document.getElementById('msg'); if (m) m.remove(); };
-    document.body.appendChild(f);
+    }).catch(function (x) { box.innerHTML = '<p class="err">' + esc(x.message) + '</p>'; });
   }
+  document.getElementById('find').onclick = go;
+  q.onkeydown = function (ev) { if (ev.key === 'Enter') go(); };
+  function alertBox(m) { box.insertAdjacentHTML('afterbegin', '<p class="err">' + esc(m) + '</p>'); }
+};
 
-  // Налаштування телефону ведучого зберігаються тут (на github.io), бо iPhone
-  // не дає вбудованому Google-фрейму зберігати дані між відкриттями.
-  window.addEventListener('message', function (ev) {
-    var d = ev.data || {};
-    if (!d.zl) return;
-    var o = String(ev.origin || '');
-    if (o !== 'null' && !/\.googleusercontent\.com$/.test(o.replace(/^https:\/\//, ''))) return;
-    if (d.zl === 'get') {
-      ev.source.postMessage({ zl: 'host', data: host(), w: 3 }, '*');
-    } else if (d.zl === 'set' && d.data) {
-      var ok = true;
-      try { localStorage.setItem(KEY, JSON.stringify(d.data)); } catch (e) { ok = false; }
-      ev.source.postMessage({ zl: 'saved', ok: ok, w: 3 }, '*');
+V.person = function (id) {
+  if (id === 'new') return V.regForm(true);
+  loading();
+  api('person', { id: id }).then(function (p) {
+    render(shell('people',
+      '<div class="card center"><div class="big">' + esc(p.id) + '</div><div><b>' + esc(p.name) + '</b></div><div class="qr"><div id="qr"></div></div>' +
+      '<p class="muted">Учасник може сфотографувати цей QR або зробити скриншот.</p></div>' +
+      '<div class="card"><div class="muted">Телефон</div>' + esc(p.phone) + '<div class="muted" style="margin-top:8px">Проєкт · локація</div>' + esc(p.project) + ' · ' + esc(p.location) +
+      '<div class="muted" style="margin-top:8px">Вікова група</div>' + esc(p.ageGroup) + (p.guardian ? '<div class="muted" style="margin-top:8px">Батьки / опікун</div>' + esc(p.guardian) : '') + '</div>' +
+      '<div class="card"><h2>Відвідування: ' + p.visits.length + '</h2>' + (p.visits.length ? '<ul class="list">' + p.visits.map(function (v) {
+        return '<li>' + dmy(v.date) + ' — ' + (v.eventId ? '<a href="#event/' + esc(v.eventId) + '">' + esc(v.event) + '</a>' : esc(v.event)) + ' <span class="muted">' + esc(v.location) + '</span></li>';
+      }).join('') + '</ul>' : '<p class="muted">Ще не відвідував(ла).</p>') + '</div>'));
+    qr(document.getElementById('qr'), p.url, 200);
+  }).catch(function (x) { render(shell('people', '<p class="err">' + esc(x.message) + '</p>')); });
+};
+
+// Реєстрація: публічна (?p=reg) або з кабінету ведучого (#person/new)
+V.regForm = function (byHost) {
+  loading();
+  config().then(function (cfg) {
+    var c = byHost ? cur() : null;
+    var form = '<div class="card" id="form">' +
+      (byHost ? '<h2>Новий учасник</h2>' + (c ? '<p class="muted">Після реєстрації учасника буде одразу відмічено на заході «' + esc(c.event) + '».</p>' : '') : '') +
+      '<label>ПІБ учасника *</label><input id="r_name" autocomplete="name">' +
+      '<label>Телефон *</label><input id="r_phone" type="tel" placeholder="+380…">' +
+      '<label>Вікова група *</label><select id="r_age">' + opts(cfg.ageGroups) + '</select>' +
+      '<div id="gw" style="display:none"><label>ПІБ батьків або опікуна *</label><input id="r_guard"></div>' +
+      '<label>Проєкт *</label><select id="r_project">' + opts(cfg.projects, c && c.project) + '</select>' +
+      '<label>Локація *</label><select id="r_location">' + opts(cfg.locations, c && c.location) + '</select>' +
+      '<label class="chk"><input type="checkbox" id="r_consent"> <span>' + (byHost ? 'Учасник (або батьки / опікун) дав(ла) згоду' : 'Даю згоду') + ' ГО «Звичайні люди» на обробку персональних даних (для дитини — даних дитини) з метою обліку участі в заходах і звітності перед донорами.</span></label>' +
+      '<button class="btn" id="go">Зареєструвати</button><div class="err" id="err"></div></div><div id="done"></div>';
+    render(byHost ? shell('people', form) : '<h1>Реєстрація учасника</h1><div class="sub">Заповнюється один раз. Після реєстрації ви отримаєте особистий QR-код.</div>' + form + '<p class="center"><a href="' + BASE + '">На головну</a></p>');
+    var age = document.getElementById('r_age');
+    age.onchange = function () { document.getElementById('gw').style.display = /^(Дитина|Підліток)/.test(age.value) ? '' : 'none'; };
+    var go = document.getElementById('go');
+    go.onclick = function () {
+      var er = document.getElementById('err'); er.textContent = '';
+      var b = { name: val('r_name'), phone: val('r_phone'), ageGroup: val('r_age'), guardian: val('r_guard'), project: val('r_project'), location: val('r_location'), consent: document.getElementById('r_consent').checked };
+      if (byHost && c) b.eventId = c.id;
+      go.disabled = true; go.textContent = 'Зберігаємо…';
+      api('register', b, !byHost).then(function (r) {
+        document.getElementById('form').style.display = 'none';
+        var ck = r.checkin ? (r.checkin.status === 'ok' ? '<div class="card ok center">✅ Відмічено на заході. Учасників: ' + r.checkin.count + '</div>' : r.checkin.status === 'duplicate' ? '<div class="card warn center">ℹ️ Уже відмічено на цьому заході</div>' : '') : '';
+        document.getElementById('done').innerHTML = ck + '<div class="card center"><div class="muted">' + (byHost ? 'Код учасника' : 'Ваш особистий код') + '</div><div class="big">' + esc(r.id) + '</div><div>' + esc(r.name) + '</div>' +
+          (r.existing ? '<p class="muted">Цю людину вже було зареєстровано раніше — це її код.</p>' : '') +
+          '<div class="qr"><div id="qr"></div></div><p class="muted"><b>Збережіть QR:</b> зробіть скриншот або сфотографуйте його. Показуйте цей код ведучому на кожному заході.</p>' +
+          (byHost ? '<a class="btn sec" href="#people">До учасників</a>' : '') + '</div>';
+        qr(document.getElementById('qr'), r.url);
+        window.scrollTo(0, 0);
+      }).catch(function (x) { er.textContent = x.message; go.disabled = false; go.textContent = 'Зареєструвати'; });
+    };
+  }).catch(function (x) { render('<p class="err">' + esc(x.message) + '</p>'); });
+};
+
+V.find = function () {
+  render('<h1>Знайти мій код</h1><div class="sub">Для тих, хто вже зареєструвався, але загубив QR.</div><div class="card">' +
+    '<label>Телефон, вказаний при реєстрації</label><input id="ph" type="tel" placeholder="+380…"><label>Прізвище</label><input id="sn">' +
+    '<button class="btn" id="go">Знайти</button><div class="err" id="err"></div></div><div id="res"></div>' +
+    '<a class="btn sec" href="' + BASE + '?p=reg">Зареєструватися вперше</a>');
+  document.getElementById('go').onclick = function () {
+    var er = document.getElementById('err'), box = document.getElementById('res'); er.textContent = ''; box.innerHTML = '';
+    api('find', { phone: val('ph'), surname: val('sn') }, true).then(function (list) {
+      if (!list.length) { er.textContent = 'Не знайдено. Перевірте телефон і прізвище або зверніться до ведучого.'; return; }
+      box.innerHTML = list.map(function (p, i) { return '<div class="card center"><div class="big">' + esc(p.id) + '</div><div>' + esc(p.name) + '</div><div class="qr"><div id="q' + i + '"></div></div><p class="muted">Зробіть скриншот і покажіть ведучому.</p></div>'; }).join('');
+      list.forEach(function (p, i) { qr(document.getElementById('q' + i), p.url); });
+    }).catch(function (x) { er.textContent = x.message; });
+  };
+};
+
+// Сканування QR камерою телефону ведучого: ?p=c&id=ZL-0001
+V.scan = function (id) {
+  id = (id || '').toUpperCase();
+  var a = auth(), c = cur();
+  if (!a) {
+    render('<div class="card warn center"><div class="big">' + esc(id) + '</div><p>Це особистий QR-код учасника ГО «Звичайні люди». Покажіть його ведучому на заході.</p></div><a class="btn sec" href="' + BASE + '#login">Вхід для ведучих</a>');
+    return;
+  }
+  if (!c) {
+    render('<div class="card warn center"><div class="big">' + esc(id) + '</div><p>Поточний захід не обрано. Відкрийте захід у кабінеті і натисніть «Зробити поточним», потім скануйте ще раз.</p></div><a class="btn" href="' + BASE + '#events">Відкрити заходи</a>');
+    return;
+  }
+  render('<div class="card center"><p class="muted">Відмічаємо…</p><div class="big">' + esc(id) + '</div></div>');
+  var back = '<a class="btn sec" href="' + BASE + '#event/' + esc(c.id) + '">До заходу</a>';
+  api('checkin', { id: id, eventId: c.id }).then(function (r) {
+    if (r.status === 'ok') {
+      render('<div class="card ok center"><div style="font-size:48px">✅</div><div class="big">' + esc(r.name) + '</div><p>Відмічено · ' + esc(r.event.event) + '<br>' + esc(r.event.location) + ' · ' + dmy(r.event.date) + '</p><p class="muted">Учасників на заході: ' + r.count + '</p></div>' + back);
+      if (navigator.vibrate) navigator.vibrate(120);
+    } else if (r.status === 'duplicate') {
+      render('<div class="card warn center"><div style="font-size:48px">ℹ️</div><div class="big">' + esc(r.name) + '</div><p>Уже відмічено на цьому заході</p></div>' + back);
+    } else {
+      render('<div class="card bad center"><div style="font-size:48px">❌</div><p>Код ' + esc(r.id) + ' не знайдено в базі</p></div>' + back);
     }
-  });
+  }).catch(function (x) { render('<div class="card bad center"><div style="font-size:48px">⚠️</div><p>' + esc(x.message) + '</p></div>' + back); });
+};
+
+// ---------- маршрутизація ----------
+function route() {
+  var q = new URLSearchParams(location.search), p = q.get('p'), h = location.hash.replace(/^#/, '');
+  if (p === 'c' && !h) return V.scan(q.get('id'));
+  if (p === 'reg' && !h) return V.regForm(false);
+  if (p === 'find' && !h) return V.find();
+  if (p === 'setup' && !h) { location.hash = auth() ? '#events' : '#login'; return; }
+  if (h === 'login') return V.login();
+  if (h === 'logout') return V.logout();
+  if (!auth()) return h ? (location.hash = '#login') : V.home();
+  var parts = h.split('/');
+  if (parts[0] === 'event' && parts[1]) return V.event(parts[1]);
+  if (parts[0] === 'person' && parts[1]) return V.person(parts[1]);
+  if (parts[0] === 'people') return V.people();
+  return V.events();
+}
+window.addEventListener('hashchange', route);
+route();
 </script>
 </body>
 </html>
