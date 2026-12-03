@@ -213,7 +213,7 @@ V.event = function (id) {
       (isNew ? '' : '<div class="muted">Створив(ла): ' + esc(e.host) + (e.updated ? ' · оновлено ' + esc(e.updated) : '') + '</div>') +
       '<label>Проєкт *</label><select id="f_project">' + opts(cfg.projects, e.project) + '</select>' +
       '<label>Локація *</label><select id="f_location">' + opts(cfg.locations, e.location) + '</select>' +
-      '<label>Захід (вид) *</label><input id="f_event" list="evl" value="' + esc(e.event) + '" placeholder="Напр.: Я ОК (діти), Жіночий клуб"><datalist id="evl">' + (cfg.eventNames || []).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
+      '<label>Захід (вид) *</label><select id="f_evsel"></select><input id="f_event" value="' + esc(e.event) + '" placeholder="Впишіть назву виду заходу" style="display:none;margin-top:6px">' +
       '<label>Дата *</label><input id="f_date" type="date" value="' + esc(e.date) + '">' +
       '<label>Тема заняття</label><input id="f_topic" value="' + esc(e.topic) + '">' +
       ta('goal', 'Мета заняття') +
@@ -230,6 +230,19 @@ V.event = function (id) {
       ['project', 'location', 'event', 'date', 'topic', 'goal', 'description', 'summary', 'change'].forEach(function (k) { o[k] = val('f_' + k); });
       return o;
     }
+    var OTHER = '__other__', evSel = document.getElementById('f_evsel'), evIn = document.getElementById('f_event'), prSel = document.getElementById('f_project');
+    function fillTypes() {
+      var list = (cfg.eventTypes || {})[prSel.value] || [], cv = evIn.value;
+      if (!prSel.value) { evSel.innerHTML = '<option value="">— спершу оберіть проєкт —</option>'; evSel.disabled = true; evIn.style.display = 'none'; return; }
+      evSel.disabled = false;
+      evSel.innerHTML = '<option value="">— оберіть —</option>' + list.map(function (x) { return '<option' + (x === cv ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '<option value="' + OTHER + '">✏️ Інший — вписати свій</option>';
+      if (cv && list.indexOf(cv) < 0) { evSel.value = OTHER; evIn.style.display = ''; } else { evIn.style.display = 'none'; if (!cv) evSel.value = ''; }
+    }
+    evSel.onchange = function () {
+      if (evSel.value === OTHER) { evIn.value = ''; evIn.style.display = ''; evIn.focus(); } else { evIn.value = evSel.value; evIn.style.display = 'none'; }
+    };
+    prSel.onchange = function () { if (evSel.value !== OTHER) evIn.value = ''; fillTypes(); };
+    fillTypes();
     var sv = document.getElementById('save');
     sv.onclick = function () {
       var o = collect(), er = document.getElementById('err'); er.textContent = '';
