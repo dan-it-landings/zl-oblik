@@ -42,7 +42,8 @@
   .item { display: block; background: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.06); color: inherit; text-decoration: none; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 20px; background: #eef1f5; color: #555; margin-right: 4px; }
-  .tag.g { background: #e6f6ea; color: #1e7a3a; } .tag.y { background: #fff3d6; color: #8a6100; }
+  .tag.g { background: #e6f6ea; color: #1e7a3a; } .tag.y { background: #fff3d6; color: #8a6100; } .tag.r { background: #fdecee; color: #b00020; }
+  .tabs.sm a { padding: 7px; font-size: 14px; } h3.grp { font-size: 15px; margin: 16px 0 8px; } .ro { white-space: pre-wrap; background: #f6f7f9; border-radius: 8px; padding: 8px 10px; min-height: 20px; }
   .qr { display: flex; justify-content: center; margin: 12px 0; }
   .loading { color: #666; text-align: center; padding: 40px 0; }
   ul.list { padding-left: 18px; margin: 6px 0; } ul.list li { margin: 4px 0; }
@@ -130,17 +131,47 @@ V.logout = function () {
   V.home();
 };
 
+var EVS = { showOld: false, loc: '', proj: '' };
+function scope(v) { if (v) ls('zl_scope', v); return ls('zl_scope') || 'mine'; }
+function addDays(iso, n) { var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 V.events = function () {
-  render(shell('events', '<a class="btn" href="#event/new">+ Новий захід</a><div id="list" style="margin-top:12px"><div class="loading">Завантаження заходів…</div></div>'));
-  api('events').then(function (list) {
-    var c = cur();
-    document.getElementById('list').innerHTML = list.length ? list.map(function (e) {
+  var sc = scope();
+  render(shell('events',
+    '<a class="btn" href="#event/new">+ Новий захід</a>' +
+    '<div class="tabs sm" style="margin-top:12px"><a href="javascript:void 0" data-sc="mine" class="' + (sc === 'mine' ? 'on' : '') + '">Мої</a><a href="javascript:void 0" data-sc="all" class="' + (sc === 'all' ? 'on' : '') + '">Усі</a></div>' +
+    '<div id="flt"></div><div id="list"><div class="loading">Завантаження заходів…</div></div>'));
+  Array.prototype.forEach.call(document.querySelectorAll('[data-sc]'), function (x) { x.onclick = function () { scope(x.getAttribute('data-sc')); V.events(); }; });
+  var t = today();
+  Promise.all([api('events', { since: EVS.showOld ? '' : addDays(t, -30) }), config()]).then(function (res) {
+    var all = res[0], cfg = res[1], me = (auth().email || '').toLowerCase(), c = cur();
+    var list = all.filter(function (e) {
+      if (sc === 'mine') return (e.hostEmail || '').toLowerCase() === me;
+      return (!EVS.loc || e.location === EVS.loc) && (!EVS.proj || e.project === EVS.proj);
+    });
+    if (sc === 'all') {
+      var f = document.getElementById('flt');
+      f.innerHTML = '<div class="row" style="margin-bottom:8px"><select id="fl" style="margin:0"><option value="">Усі локації</option>' + cfg.locations.map(function (x) { return '<option' + (x === EVS.loc ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
+        '<select id="fp" style="margin:0"><option value="">Усі проєкти</option>' + cfg.projects.map(function (x) { return '<option' + (x === EVS.proj ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>';
+      document.getElementById('fl').onchange = function () { EVS.loc = this.value; V.events(); };
+      document.getElementById('fp').onchange = function () { EVS.proj = this.value; V.events(); };
+    }
+    function card(e, past) {
+      var mine = (e.hostEmail || '').toLowerCase() === me;
       return '<a class="item" href="#event/' + esc(e.id) + '"><div class="row"><b>' + esc(e.event) + (e.topic ? ' — ' + esc(e.topic) : '') + '</b><span class="muted">' + dmy(e.date) + '</span></div>' +
         '<div class="muted">' + esc(e.location) + ' · ' + esc(e.project) + ' · ' + esc(e.host) + '</div><div style="margin-top:6px">' +
         '<span class="tag">👥 ' + e.count + '</span>' +
-        (e.summary ? '<span class="tag g">підсумок ✓</span>' : '<span class="tag y">підсумок не заповнено</span>') +
+        (e.summary ? '<span class="tag g">підсумок ✓</span>' : '<span class="tag ' + (past && mine ? 'r' : 'y') + '">підсумок не заповнено</span>') +
         (c && c.id === e.id ? '<span class="tag g">поточний</span>' : '') + '</div></a>';
-    }).join('') : '<p class="muted center">Заходів ще немає. Створіть перший.</p>';
+    }
+    var tod = list.filter(function (e) { return e.date === t; });
+    var next = list.filter(function (e) { return e.date > t; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var past = list.filter(function (e) { return e.date < t; });
+    function block(title, arr, isPast) { return arr.length ? '<h3 class="grp">' + title + ' <span class="muted">' + arr.length + '</span></h3>' + arr.map(function (e) { return card(e, isPast); }).join('') : ''; }
+    var html = block('Сьогодні', tod) + block('Наступні', next) + block(EVS.showOld ? 'Минулі' : 'Минулі (30 днів)', past, true);
+    if (!html) html = '<p class="muted center">' + (sc === 'mine' ? 'У вас ще немає заходів за цей період. Створіть новий або перегляньте «Усі».' : 'Заходів за цей період немає.') + '</p>';
+    if (!EVS.showOld) html += '<button class="btn sec" id="old">Показати старіші</button>';
+    document.getElementById('list').innerHTML = html;
+    var o = document.getElementById('old'); if (o) o.onclick = function () { EVS.showOld = true; V.events(); };
   }).catch(function (e) { document.getElementById('list').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
 };
 
@@ -150,6 +181,24 @@ V.event = function (id) {
     var cfg = res[0], e = res[1] || { date: today() }, isNew = !res[1], c = cur();
     var att = e.attendees || [];
     var ta = function (k, label, hint) { return '<label>' + label + (hint ? ' <span class="hint">' + hint + '</span>' : '') + '</label><textarea id="f_' + k + '">' + esc(e[k]) + '</textarea>'; };
+    var ro = !isNew && e.canEdit === false;
+    if (ro) {
+      var show = function (label, v) { return '<label>' + label + '</label><div class="ro">' + (v ? esc(v) : '<span class="muted">—</span>') + '</div>'; };
+      render(shell('events',
+        '<div class="card"><h2>' + esc(e.id) + ' · ' + esc(e.event) + '</h2><div class="muted">Створив(ла): ' + esc(e.host) + ' · ' + dmy(e.date) + '</div>' +
+        '<p class="muted">Редагувати може лише автор заходу. Ви можете відмічати на ньому учасників.</p>' +
+        show('Проєкт', e.project) + show('Локація', e.location) + show('Тема заняття', e.topic) + show('Мета заняття', e.goal) +
+        show('Опис заняття', e.description) + show('Підсумок заняття', e.summary) + show('Момент змін', e.change) +
+        (c && c.id === e.id ? '<p class="muted center">✅ Це поточний захід — скани QR записуються сюди.</p>' : '<button class="btn sec" id="mk">Зробити поточним (для сканування QR)</button>') +
+        '</div>' + attHtml()));
+      var mk0 = document.getElementById('mk');
+      if (mk0) mk0.onclick = function () { ls('zl_cur', { id: e.id, event: e.event, location: e.location, date: e.date, project: e.project }); V.event(e.id); };
+      return;
+    }
+    function attHtml() {
+      return '<div class="card"><div class="row"><h2>Учасники заходу: ' + att.length + '</h2>' + (c && c.id === e.id ? '<a class="btn sm" href="#people">+ Відмітити</a>' : '') + '</div>' +
+        (att.length ? '<ul class="list">' + att.map(function (x) { return '<li><a href="#person/' + esc(x.id) + '">' + esc(x.name) + '</a> <span class="muted">' + esc(x.id) + ' · ' + esc(x.time) + '</span></li>'; }).join('') + '</ul>' : '<p class="muted">Поки нікого не відмічено.</p>') + '</div>';
+    }
     render(shell('events',
       '<div class="card"><h2>' + (isNew ? 'Новий захід' : esc(e.id) + ' · ' + esc(e.event)) + '</h2>' +
       (isNew ? '' : '<div class="muted">Створив(ла): ' + esc(e.host) + (e.updated ? ' · оновлено ' + esc(e.updated) : '') + '</div>') +
@@ -165,8 +214,7 @@ V.event = function (id) {
       '<button class="btn" id="save">' + (isNew ? 'Створити і зробити поточним' : 'Зберегти') + '</button><div class="err" id="err"></div>' +
       (!isNew ? (c && c.id === e.id ? '<p class="muted center">✅ Це поточний захід — скани QR записуються сюди.</p>' : '<button class="btn sec" id="mk">Зробити поточним (для сканування QR)</button>') : '') +
       '</div>' +
-      (!isNew ? '<div class="card"><div class="row"><h2>Учасники заходу: ' + att.length + '</h2>' + (c && c.id === e.id ? '<a class="btn sm" href="#people">+ Відмітити</a>' : '') + '</div>' +
-        (att.length ? '<ul class="list">' + att.map(function (x) { return '<li><a href="#person/' + esc(x.id) + '">' + esc(x.name) + '</a> <span class="muted">' + esc(x.id) + ' · ' + esc(x.time) + '</span></li>'; }).join('') + '</ul>' : '<p class="muted">Поки нікого не відмічено.</p>') + '</div>' : '')
+      (!isNew ? attHtml() : '')
     ));
     function collect() {
       var o = { id: isNew ? '' : e.id };
