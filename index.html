@@ -65,6 +65,15 @@ function auth() { return ls('zl_auth'); }
 function cur() { return ls('zl_cur'); }
 function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function dmy(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : (s || ''); }
+function ageOf(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m || iso > today() || +m[1] < 1910) return null;
+  var t = today().split('-').map(Number), a = t[0] - +m[1];
+  if (t[1] < +m[2] || (t[1] === +m[2] && t[2] < +m[3])) a--; return a;
+}
+function ageGroupFor(a, groups) {
+  var re = a < 14 ? /^Дитина/ : a < 18 ? /^Підліток/ : a < 60 ? /^Дорослий 18/ : /60/;
+  return (groups || []).filter(function (x) { return re.test(x); })[0] || '';
+}
 function val(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
 function opts(arr, sel) { return '<option value="">— оберіть —</option>' + (arr || []).map(function (x) { return '<option' + (x === sel ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
 function render(html) { $app.innerHTML = html; window.scrollTo(0, 0); }
@@ -277,6 +286,7 @@ V.person = function (id) {
       '<div class="card center"><div class="big">' + esc(p.id) + '</div><div><b>' + esc(p.name) + '</b></div><div class="qr"><div id="qr"></div></div>' +
       '<p class="muted">Учасник може сфотографувати цей QR або зробити скриншот.</p></div>' +
       '<div class="card"><div class="muted">Телефон</div>' + esc(p.phone) + '<div class="muted" style="margin-top:8px">Проєкт · локація</div>' + esc(p.project) + ' · ' + esc(p.location) +
+      '<div class="muted" style="margin-top:8px">Дата народження</div>' + (p.birthDate ? dmy(p.birthDate) + (ageOf(p.birthDate) !== null ? ' (' + ageOf(p.birthDate) + ')' : '') : '—') +
       '<div class="muted" style="margin-top:8px">Вікова група</div>' + esc(p.ageGroup) + (p.guardian ? '<div class="muted" style="margin-top:8px">Батьки / опікун</div>' + esc(p.guardian) : '') + '</div>' +
       '<div class="card"><h2>Відвідування: ' + p.visits.length + '</h2>' + (p.visits.length ? '<ul class="list">' + p.visits.map(function (v) {
         return '<li>' + dmy(v.date) + ' — ' + (v.eventId ? '<a href="#event/' + esc(v.eventId) + '">' + esc(v.event) + '</a>' : esc(v.event)) + ' <span class="muted">' + esc(v.location) + '</span></li>';
@@ -294,19 +304,24 @@ V.regForm = function (byHost) {
       (byHost ? '<h2>Новий учасник</h2>' + (c ? '<p class="muted">Після реєстрації учасника буде одразу відмічено на заході «' + esc(c.event) + '».</p>' : '') : '') +
       '<label>ПІБ учасника *</label><input id="r_name" autocomplete="name">' +
       '<label>Телефон *</label><input id="r_phone" type="tel" placeholder="+380…">' +
-      '<label>Вікова група *</label><select id="r_age">' + opts(cfg.ageGroups) + '</select>' +
+      '<label>Дата народження *</label><input id="r_bd" type="date" max="' + today() + '" min="1910-01-01"><div class="muted" id="r_agegrp" style="margin-top:4px"></div>' +
       '<div id="gw" style="display:none"><label>ПІБ батьків або опікуна *</label><input id="r_guard"></div>' +
       '<label>Проєкт *</label><select id="r_project">' + opts(cfg.projects, c && c.project) + '</select>' +
       '<label>Локація *</label><select id="r_location">' + opts(cfg.locations, c && c.location) + '</select>' +
       '<label class="chk"><input type="checkbox" id="r_consent"> <span>' + (byHost ? 'Учасник (або батьки / опікун) дав(ла) згоду' : 'Даю згоду') + ' ГО «Звичайні люди» на обробку персональних даних (для дитини — даних дитини) з метою обліку участі в заходах і звітності перед донорами.</span></label>' +
       '<button class="btn" id="go">Зареєструвати</button><div class="err" id="err"></div></div><div id="done"></div>';
     render(byHost ? shell('people', form) : '<h1>Реєстрація учасника</h1><div class="sub">Заповнюється один раз. Після реєстрації ви отримаєте особистий QR-код.</div>' + form + '<p class="center"><a href="' + BASE + '">На головну</a></p>');
-    var age = document.getElementById('r_age');
-    age.onchange = function () { document.getElementById('gw').style.display = /^(Дитина|Підліток)/.test(age.value) ? '' : 'none'; };
+    var bdI = document.getElementById('r_bd'), grp = '';
+    bdI.onchange = function () {
+      var a = ageOf(bdI.value); grp = a === null ? '' : ageGroupFor(a, cfg.ageGroups);
+      document.getElementById('r_agegrp').textContent = a === null ? (bdI.value ? 'Перевірте дату' : '') : 'Вік: ' + a + ' · ' + grp;
+      document.getElementById('gw').style.display = /^(Дитина|Підліток)/.test(grp) ? '' : 'none';
+    };
     var go = document.getElementById('go');
     go.onclick = function () {
       var er = document.getElementById('err'); er.textContent = '';
-      var b = { name: val('r_name'), phone: val('r_phone'), ageGroup: val('r_age'), guardian: val('r_guard'), project: val('r_project'), location: val('r_location'), consent: document.getElementById('r_consent').checked };
+      if (!val('r_bd')) { er.textContent = 'Вкажіть дату народження'; return; }
+      var b = { name: val('r_name'), phone: val('r_phone'), birthDate: val('r_bd'), ageGroup: grp, guardian: val('r_guard'), project: val('r_project'), location: val('r_location'), consent: document.getElementById('r_consent').checked };
       if (byHost && c) b.eventId = c.id;
       go.disabled = true; go.textContent = 'Зберігаємо…';
       api('register', b, !byHost).then(function (r) {
