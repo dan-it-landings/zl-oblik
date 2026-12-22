@@ -47,6 +47,14 @@
   .qr { display: flex; justify-content: center; margin: 12px 0; }
   .loading { color: #666; text-align: center; padding: 40px 0; }
   ul.list { padding-left: 18px; margin: 6px 0; } ul.list li { margin: 4px 0; }
+  .x { border: 0; background: none; color: #b00020; font-size: 15px; padding: 2px 6px; cursor: pointer; }
+  .btn.del { background: #fdecee; color: #b00020; }
+  .ok-msg { color: #1e7a3a; font-size: 14px; margin-top: 8px; text-align: center; }
+  #scan { position: fixed; inset: 0; background: #000; z-index: 50; display: flex; flex-direction: column; }
+  #scan video { flex: 1; width: 100%; object-fit: cover; min-height: 0; }
+  #scan .bar { background: #fff; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  #scan .frame { position: absolute; left: 50%; top: 40%; width: 62vw; max-width: 300px; aspect-ratio: 1; transform: translate(-50%, -50%); border: 3px solid rgba(255,255,255,.85); border-radius: 18px; pointer-events: none; }
+  #scan .res { position: absolute; left: 16px; right: 16px; top: 16px; }
 </style>
 </head>
 <body>
@@ -79,6 +87,131 @@ function opts(arr, sel) { return '<option value="">— оберіть —</optio
 function render(html) { $app.innerHTML = html; window.scrollTo(0, 0); }
 function loading(msg) { render('<div class="loading">' + esc(msg || 'Завантаження…') + '</div>'); }
 function qr(el, url, size) { if (window.QRCode && el) new QRCode(el, { text: url, width: size || 220, height: size || 220, correctLevel: QRCode.CorrectLevel.M }); }
+
+// ---------- збереження QR картинкою: QR, код, ім'я і прізвище, назва ГО ----------
+function qrSaveBtn(i) { return '<button class="btn sec" data-save="' + i + '">⬇️ Зберегти QR картинкою</button>'; }
+function bindQrSave(people) {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-save]'), function (b) {
+    b.onclick = function () { saveQr(people[+b.getAttribute('data-save')], b); };
+  });
+}
+function saveQr(p, btn) {
+  var W = 720, H = 960, cv = document.createElement('canvas'), g = cv.getContext('2d');
+  cv.width = W; cv.height = H;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#1d1d1f'; g.textAlign = 'center';
+  g.font = '600 34px -apple-system, Segoe UI, Roboto, Arial, sans-serif'; g.fillText('ГО «Звичайні люди»', W / 2, 78);
+  g.font = '24px -apple-system, Segoe UI, Roboto, Arial, sans-serif'; g.fillStyle = '#666'; g.fillText('Особистий QR-код учасника', W / 2, 118);
+  var tmp = document.createElement('div'); new QRCode(tmp, { text: p.url, width: 520, height: 520, correctLevel: QRCode.CorrectLevel.M });
+  var src = tmp.querySelector('canvas');
+  g.drawImage(src, (W - 520) / 2, 160, 520, 520);
+  g.fillStyle = '#1d1d1f'; g.font = '700 56px -apple-system, Segoe UI, Roboto, Arial, sans-serif'; g.fillText(p.id, W / 2, 770);
+  var name = String(p.name || ''), fs = 36;
+  g.font = '500 ' + fs + 'px -apple-system, Segoe UI, Roboto, Arial, sans-serif';
+  while (g.measureText(name).width > W - 60 && fs > 20) { fs -= 2; g.font = '500 ' + fs + 'px -apple-system, Segoe UI, Roboto, Arial, sans-serif'; }
+  g.fillText(name, W / 2, 830);
+  g.font = '22px -apple-system, Segoe UI, Roboto, Arial, sans-serif'; g.fillStyle = '#666'; g.fillText('Показуйте цей код ведучому на кожному заході', W / 2, 900);
+  var fname = p.id + '.png';
+  cv.toBlob(function (blob) {
+    var file = window.File ? new File([blob], fname, { type: 'image/png' }) : null;
+    var mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (mobile && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'QR-код ' + p.id }).catch(function () {});
+    } else {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname;
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+    if (btn) { var t = btn.textContent; btn.textContent = '✅ Готово'; setTimeout(function () { btn.textContent = t; }, 2000); }
+  }, 'image/png');
+}
+
+// ---------- опис заходу для Телеграму (лише коли заповнено всі поля) ----------
+var EV_FIELDS = ['project', 'location', 'event', 'date', 'topic', 'goal', 'description', 'summary', 'change'];
+function eventComplete(e) { return EV_FIELDS.every(function (k) { return String(e[k] || '').trim(); }); }
+function eventText(e) {
+  return '📍 ' + e.event + ' — ' + e.topic + '\n' +
+    dmy(e.date) + ' · ' + e.location + ' · ' + e.project + '\n' +
+    'Учасників: ' + (e.attendees || []).length + '\n\n' +
+    '🎯 Мета: ' + e.goal + '\n\n' +
+    '📝 Що відбувалося: ' + e.description + '\n\n' +
+    '✅ Підсумок: ' + e.summary + '\n\n' +
+    '✨ Момент змін: ' + e.change;
+}
+function copyText(text, btn) {
+  function done() { var t = btn.textContent; btn.textContent = '✅ Скопійовано — вставте в Телеграм'; setTimeout(function () { btn.textContent = t; }, 2500); }
+  function fallback() {
+    var ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    try { document.execCommand('copy'); done(); } catch (x) { alert('Не вдалося скопіювати'); }
+    ta.remove();
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+}
+
+// ---------- сканер QR зі сторінки заходу ----------
+var SCAN = null;
+function loadJsQR() {
+  if (window.jsQR) return Promise.resolve();
+  return new Promise(function (ok, bad) {
+    var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+    s.onload = ok; s.onerror = function () { bad(new Error('Не вдалося завантажити сканер. Перевірте інтернет')); }; document.head.appendChild(s);
+  });
+}
+function openScanner(ev) {
+  ls('zl_cur', { id: ev.id, event: ev.event, location: ev.location, date: ev.date, project: ev.project });
+  var box = document.createElement('div'); box.id = 'scan';
+  box.innerHTML = '<video playsinline muted></video><div class="frame"></div><div class="res" id="sres"></div>' +
+    '<div class="bar"><div class="muted center" id="sinfo">' + esc(ev.event) + ' · ' + dmy(ev.date) + '<br>Наведіть камеру на QR учасника</div><button class="btn sec" id="sclose">Закрити камеру</button></div>';
+  document.body.appendChild(box);
+  var video = box.querySelector('video'), res = box.querySelector('#sres'), cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
+  SCAN = { box: box, stream: null, run: false, ev: ev };
+  box.querySelector('#sclose').onclick = closeScanner;
+  function tick() {
+    if (!SCAN || !SCAN.run) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      var w = video.videoWidth, h = video.videoHeight, k = Math.min(1, 640 / Math.max(w, h));
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      g.drawImage(video, 0, 0, cv.width, cv.height);
+      var code = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+      if (code && code.data) { SCAN.run = false; return found(code.data); }
+    }
+    requestAnimationFrame(tick);
+  }
+  function again() { res.innerHTML = ''; SCAN.run = true; requestAnimationFrame(tick); }
+  function show(cls, html) {
+    res.innerHTML = '<div class="card ' + cls + ' center">' + html + '<button class="btn" id="snext">Сканувати наступного</button><button class="btn sec" id="sdone">Готово</button></div>';
+    res.querySelector('#snext').onclick = again;
+    res.querySelector('#sdone').onclick = function () { closeScanner(); V.event(ev.id); };
+  }
+  function found(data) {
+    var m = /ZL-\d+/i.exec(data);
+    if (!m) return show('bad', '<div style="font-size:40px">❌</div><p>Це не QR-код учасника</p>');
+    res.innerHTML = '<div class="card center"><p class="muted">Відмічаємо…</p><div class="big">' + esc(m[0].toUpperCase()) + '</div></div>';
+    api('checkin', { id: m[0], eventId: ev.id }).then(function (r) {
+      if (r.status === 'ok') { if (navigator.vibrate) navigator.vibrate(120); show('ok', '<div style="font-size:40px">✅</div><div class="big">' + esc(r.name) + '</div><p class="muted">Учасників на заході: ' + r.count + '</p>'); }
+      else if (r.status === 'duplicate') show('warn', '<div style="font-size:40px">ℹ️</div><div class="big">' + esc(r.name) + '</div><p>Уже відмічено на цьому заході</p>');
+      else show('bad', '<div style="font-size:40px">❌</div><p>Код ' + esc(r.id) + ' не знайдено в базі</p>');
+    }).catch(function (x) { show('bad', '<div style="font-size:40px">⚠️</div><p>' + esc(x.message) + '</p>'); });
+  }
+  loadJsQR().then(function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Цей браузер не дає доступу до камери. Відкрийте застосунок у Safari або Chrome');
+    return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+  }).then(function (st) {
+    if (!SCAN) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+    SCAN.stream = st; video.srcObject = st; return video.play();
+  }).then(function () { if (SCAN) { SCAN.run = true; requestAnimationFrame(tick); } })
+    .catch(function (x) {
+      var msg = x && x.name === 'NotAllowedError' ? 'Немає дозволу на камеру. Дозвольте доступ до камери для цього сайту в налаштуваннях браузера' : (x && x.message) || 'Камера недоступна';
+      res.innerHTML = '<div class="card bad center"><p>' + esc(msg) + '</p></div>';
+    });
+}
+function closeScanner() {
+  if (!SCAN) return;
+  SCAN.run = false;
+  if (SCAN.stream) SCAN.stream.getTracks().forEach(function (t) { t.stop(); });
+  SCAN.box.remove(); SCAN = null;
+}
+window.addEventListener('hashchange', closeScanner);
 
 function api(a, data, noAuth) {
   var body = Object.assign({ a: a }, data || {});
@@ -119,14 +252,18 @@ V.home = function () {
 
 V.login = function () {
   render('<h1>Вхід для ведучих</h1><div class="sub">ГО «Звичайні люди»</div><div class="card">' +
-    '<label>Пошта</label><input id="em" type="email" autocomplete="username" inputmode="email">' +
+    '<label>Пошта</label><input id="em" type="email" autocomplete="username" inputmode="email" value="' + esc(ls('zl_email') || '') + '">' +
     '<label>PIN</label><input id="pin" type="password" autocomplete="current-password" inputmode="numeric">' +
+    '<label class="chk" style="margin-top:14px"><input type="checkbox" id="rem" checked> <span>Запам\'ятати мене на цьому телефоні (30 днів)</span></label>' +
     '<button class="btn" id="go">Увійти</button><div class="err" id="err"></div></div>' +
-    '<p class="muted center">PIN видає координатор. Якщо забули — зверніться до нього.</p>');
+    '<p class="muted center">PIN видає координатор. Якщо забули — зверніться до нього.<br>На чужому телефоні зніміть галочку і натисніть «Вийти» після роботи.</p>');
   var go = document.getElementById('go');
+  document.getElementById('pin').onkeydown = function (ev) { if (ev.key === 'Enter') go.click(); };
   go.onclick = function () {
+    var rem = document.getElementById('rem').checked;
     go.disabled = true; go.textContent = 'Перевіряємо…';
-    api('login', { email: val('em'), pin: val('pin') }, true).then(function (r) {
+    api('login', { email: val('em'), pin: val('pin'), remember: rem }, true).then(function (r) {
+      ls('zl_email', rem ? r.email : null);
       ls('zl_auth', r); location.hash = '#events';
     }).catch(function (e) { document.getElementById('err').textContent = e.message; go.disabled = false; go.textContent = 'Увійти'; });
   };
@@ -198,15 +335,47 @@ V.event = function (id) {
         '<p class="muted">Редагувати може лише автор заходу. Ви можете відмічати на ньому учасників.</p>' +
         show('Проєкт', e.project) + show('Локація', e.location) + show('Тема заняття', e.topic) + show('Мета заняття', e.goal) +
         show('Опис заняття', e.description) + show('Підсумок заняття', e.summary) + show('Момент змін', e.change) +
-        (c && c.id === e.id ? '<p class="muted center">✅ Це поточний захід — скани QR записуються сюди.</p>' : '<button class="btn sec" id="mk">Зробити поточним (для сканування QR)</button>') +
-        '</div>' + attHtml()));
-      var mk0 = document.getElementById('mk');
-      if (mk0) mk0.onclick = function () { ls('zl_cur', { id: e.id, event: e.event, location: e.location, date: e.date, project: e.project }); V.event(e.id); };
+        actionsHtml() + '</div>' + attHtml()));
+      bindActions();
       return;
+    }
+    // Кнопки заходу: сканер, поточний, текст для Телеграму, видалення
+    function actionsHtml() {
+      if (isNew) return '';
+      return '<button class="btn" id="scanbtn">📷 Сканувати QR учасників</button>' +
+        (c && c.id === e.id ? '<p class="muted center">✅ Це поточний захід — скани QR записуються сюди.</p>' : '<button class="btn sec" id="mk">Зробити поточним (для сканування QR)</button>') +
+        (eventComplete(e) ? '<button class="btn sec" id="tg">📋 Скопіювати опис для Телеграму</button>' : '<p class="muted center">Опис для Телеграму можна скопіювати, коли заповнено всі поля заходу.</p>') +
+        (e.canDelete ? '<button class="btn del" id="delev">Видалити захід</button>' : ((e.canEdit || e.isAdmin) && att.length ? '<p class="muted center">Захід з відмітками видалити не можна.</p>' : ''));
+    }
+    function bindActions() {
+      var b;
+      if ((b = document.getElementById('scanbtn'))) b.onclick = function () { openScanner(e); };
+      if ((b = document.getElementById('mk'))) b.onclick = function () { ls('zl_cur', { id: e.id, event: e.event, location: e.location, date: e.date, project: e.project }); V.event(e.id); };
+      if ((b = document.getElementById('tg'))) b.onclick = function () { copyText(eventText(e), this); };
+      if ((b = document.getElementById('delev'))) b.onclick = function () {
+        if (!confirm('Видалити захід «' + e.event + '» від ' + dmy(e.date) + '? Цю дію не можна скасувати.')) return;
+        var btn = this; btn.disabled = true; btn.textContent = 'Видаляємо…';
+        api('deleteEvent', { id: e.id }).then(function () {
+          var cc = cur(); if (cc && cc.id === e.id) ls('zl_cur', null);
+          CFG = null; location.hash = '#events';
+        }).catch(function (x) { btn.disabled = false; btn.textContent = 'Видалити захід'; alert(x.message); });
+      };
+      Array.prototype.forEach.call(document.querySelectorAll('[data-un]'), function (x) {
+        x.onclick = function () {
+          var pid = x.getAttribute('data-un'), nm = x.getAttribute('data-nm');
+          if (!confirm('Прибрати відмітку «' + nm + '» з цього заходу?')) return;
+          x.disabled = true;
+          api('uncheck', { id: pid, eventId: e.id }).then(function () { V.event(e.id); })
+            .catch(function (er) { x.disabled = false; alert(er.message); });
+        };
+      });
     }
     function attHtml() {
       return '<div class="card"><div class="row"><h2>Учасники заходу: ' + att.length + '</h2>' + (c && c.id === e.id ? '<a class="btn sm" href="#people">+ Відмітити</a>' : '') + '</div>' +
-        (att.length ? '<ul class="list">' + att.map(function (x) { return '<li><a href="#person/' + esc(x.id) + '">' + esc(x.name) + '</a> <span class="muted">' + esc(x.id) + ' · ' + esc(x.time) + '</span></li>'; }).join('') + '</ul>' : '<p class="muted">Поки нікого не відмічено.</p>') + '</div>';
+        (att.length ? '<ul class="list">' + att.map(function (x) {
+          return '<li><a href="#person/' + esc(x.id) + '">' + esc(x.name) + '</a> <span class="muted">' + esc(x.id) + ' · ' + esc(x.time) + '</span>' +
+            (e.canUncheck ? ' <button class="x" title="Прибрати помилкову відмітку" data-un="' + esc(x.id) + '" data-nm="' + esc(x.name) + '">✕</button>' : '') + '</li>';
+        }).join('') + '</ul>' + (e.canUncheck ? '<p class="muted">✕ — прибрати помилкову відмітку.</p>' : '') : '<p class="muted">Поки нікого не відмічено.</p>') + '</div>';
     }
     render(shell('events',
       '<div class="card"><h2>' + (isNew ? 'Новий захід' : esc(e.id) + ' · ' + esc(e.event)) + '</h2>' +
@@ -221,8 +390,7 @@ V.event = function (id) {
       ta('summary', 'Підсумок заняття', 'заповнюється після заняття') +
       ta('change', 'Момент змін', 'що змінилося для учасників: конкретний випадок, слова, поведінка') +
       '<button class="btn" id="save">' + (isNew ? 'Створити і зробити поточним' : 'Зберегти') + '</button><div class="err" id="err"></div>' +
-      (!isNew ? (c && c.id === e.id ? '<p class="muted center">✅ Це поточний захід — скани QR записуються сюди.</p>' : '<button class="btn sec" id="mk">Зробити поточним (для сканування QR)</button>') : '') +
-      '</div>' +
+      '</div>' + (isNew ? '' : '<div class="card">' + actionsHtml() + '</div>') +
       (!isNew ? attHtml() : '')
     ));
     function collect() {
@@ -254,8 +422,7 @@ V.event = function (id) {
         if (isNew) location.hash = '#event/' + r.id; else V.event(r.id);
       }).catch(function (x) { er.textContent = x.message; sv.disabled = false; sv.textContent = isNew ? 'Створити і зробити поточним' : 'Зберегти'; });
     };
-    var mk = document.getElementById('mk');
-    if (mk) mk.onclick = function () { ls('zl_cur', { id: e.id, event: e.event, location: e.location, date: e.date, project: e.project }); V.event(e.id); };
+    bindActions();
   }).catch(function (x) { render(shell('events', '<p class="err">' + esc(x.message) + '</p>')); });
 };
 
@@ -297,7 +464,7 @@ V.person = function (id) {
   api('person', { id: id }).then(function (p) {
     render(shell('people',
       '<div class="card center"><div class="big">' + esc(p.id) + '</div><div><b>' + esc(p.name) + '</b></div><div class="qr"><div id="qr"></div></div>' +
-      '<p class="muted">Учасник може сфотографувати цей QR або зробити скриншот.</p></div>' +
+      qrSaveBtn(0) + '<p class="muted">Картинку з QR можна переслати учаснику або зберегти в «Збережене» в Телеграмі.</p></div>' +
       '<div class="card"><div class="muted">Телефон</div>' + esc(p.phone) + '<div class="muted" style="margin-top:8px">Проєкт · локація</div>' + esc(p.project) + ' · ' + esc(p.location) +
       '<div class="muted" style="margin-top:8px">Дата народження</div>' + (p.birthDate ? dmy(p.birthDate) + (ageOf(p.birthDate) !== null ? ' (' + ageOf(p.birthDate) + ')' : '') : '—') +
       '<div class="muted" style="margin-top:8px">Вікова група</div>' + esc(p.ageGroup) + (p.guardian ? '<div class="muted" style="margin-top:8px">Батьки / опікун</div>' + esc(p.guardian) : '') + '</div>' +
@@ -305,6 +472,7 @@ V.person = function (id) {
         return '<li>' + dmy(v.date) + ' — ' + (v.eventId ? '<a href="#event/' + esc(v.eventId) + '">' + esc(v.event) + '</a>' : esc(v.event)) + ' <span class="muted">' + esc(v.location) + '</span></li>';
       }).join('') + '</ul>' : '<p class="muted">Ще не відвідував(ла).</p>') + '</div>'));
     qr(document.getElementById('qr'), p.url, 200);
+    bindQrSave([p]);
   }).catch(function (x) { render(shell('people', '<p class="err">' + esc(x.message) + '</p>')); });
 };
 
@@ -342,9 +510,11 @@ V.regForm = function (byHost) {
         var ck = r.checkin ? (r.checkin.status === 'ok' ? '<div class="card ok center">✅ Відмічено на заході. Учасників: ' + r.checkin.count + '</div>' : r.checkin.status === 'duplicate' ? '<div class="card warn center">ℹ️ Уже відмічено на цьому заході</div>' : '') : '';
         document.getElementById('done').innerHTML = ck + '<div class="card center"><div class="muted">' + (byHost ? 'Код учасника' : 'Ваш особистий код') + '</div><div class="big">' + esc(r.id) + '</div><div>' + esc(r.name) + '</div>' +
           (r.existing ? '<p class="muted">Цю людину вже було зареєстровано раніше — це її код.</p>' : '') +
-          '<div class="qr"><div id="qr"></div></div><p class="muted"><b>Збережіть QR:</b> зробіть скриншот або сфотографуйте його. Показуйте цей код ведучому на кожному заході.</p>' +
+          '<div class="qr"><div id="qr"></div></div>' + qrSaveBtn(0) +
+          '<p class="muted"><b>Збережіть QR</b> картинкою в телефоні або в «Збереженому» в Телеграмі. Показуйте цей код ведучому на кожному заході.</p>' +
           (byHost ? '<a class="btn sec" href="#people">До учасників</a>' : '') + '</div>';
         qr(document.getElementById('qr'), r.url);
+        bindQrSave([r]);
         window.scrollTo(0, 0);
       }).catch(function (x) { er.textContent = x.message; go.disabled = false; go.textContent = 'Зареєструвати'; });
     };
@@ -360,8 +530,9 @@ V.find = function () {
     var er = document.getElementById('err'), box = document.getElementById('res'); er.textContent = ''; box.innerHTML = '';
     api('find', { phone: val('ph'), surname: val('sn') }, true).then(function (list) {
       if (!list.length) { er.textContent = 'Не знайдено. Перевірте телефон і прізвище або зверніться до ведучого.'; return; }
-      box.innerHTML = list.map(function (p, i) { return '<div class="card center"><div class="big">' + esc(p.id) + '</div><div>' + esc(p.name) + '</div><div class="qr"><div id="q' + i + '"></div></div><p class="muted">Зробіть скриншот і покажіть ведучому.</p></div>'; }).join('');
+      box.innerHTML = list.map(function (p, i) { return '<div class="card center"><div class="big">' + esc(p.id) + '</div><div>' + esc(p.name) + '</div><div class="qr"><div id="q' + i + '"></div></div>' + qrSaveBtn(i) + '<p class="muted">Збережіть картинку і показуйте її ведучому.</p></div>'; }).join('');
       list.forEach(function (p, i) { qr(document.getElementById('q' + i), p.url); });
+      bindQrSave(list);
     }).catch(function (x) { er.textContent = x.message; });
   };
 };
